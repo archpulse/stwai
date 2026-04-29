@@ -1,4 +1,4 @@
-# STWAI (Smart Terminal With AI)
+# STWAI (Smart Terminal With AI) v1.1.0
 
 A beautiful and functional terminal written in C with deep artificial intelligence integration.
 

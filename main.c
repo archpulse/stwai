@@ -17,6 +17,7 @@ typedef struct {
     char language[8];
     char theme[32];
     char chat_backend[32];
+    char shell[32];
     int font_size;
 } TerminalSettings;
 
@@ -454,6 +455,11 @@ static const char *ui_text(App *app, const char *key) {
         if (g_strcmp0(lang, "fr") == 0) return "Les images sont chargées depuis ./images et redimensionnées automatiquement.";
         return "Images are loaded from ./images and auto-scaled.";
     }
+    if (g_strcmp0(key, "shell") == 0) {
+        if (g_strcmp0(lang, "ru") == 0) return "Оболочка";
+        if (g_strcmp0(lang, "ua") == 0) return "Оболонка";
+        return "Shell";
+    }
     return key;
 }
 
@@ -502,6 +508,7 @@ static void init_default_settings(TerminalSettings *s) {
     g_strlcpy(s->language, "en", sizeof(s->language));
     g_strlcpy(s->theme, "tokyo-night", sizeof(s->theme));
     g_strlcpy(s->chat_backend, "pi", sizeof(s->chat_backend));
+    g_strlcpy(s->shell, "zsh", sizeof(s->shell));
     s->font_size = 11;
 }
 
@@ -534,6 +541,10 @@ static void load_terminal_settings(App *app) {
             g_strlcpy(app->settings.chat_backend, v, sizeof(app->settings.chat_backend));
             g_free(v);
         }
+        if ((v = g_key_file_get_string(kf, "Terminal", "shell", NULL))) {
+            g_strlcpy(app->settings.shell, v, sizeof(app->settings.shell));
+            g_free(v);
+        }
         app->settings.font_size = g_key_file_get_integer(kf, "Terminal", "font_size", NULL);
         if (app->settings.font_size <= 0) app->settings.font_size = 11;
     }
@@ -549,6 +560,7 @@ static void save_terminal_settings(App *app) {
     g_key_file_set_string(kf, "Terminal", "language", app->settings.language);
     g_key_file_set_string(kf, "Terminal", "theme", app->settings.theme);
     g_key_file_set_string(kf, "Terminal", "chat_backend", app->settings.chat_backend);
+    g_key_file_set_string(kf, "Terminal", "shell", app->settings.shell);
     g_key_file_set_integer(kf, "Terminal", "font_size", app->settings.font_size);
 
     gsize length = 0;
@@ -564,6 +576,7 @@ typedef struct {
     App *app;
     GtkWidget *lang_combo;
     GtkWidget *theme_combo;
+    GtkWidget *shell_combo;
     GtkWidget *font_spin;
     GtkWidget *backend_grid;
     gchar *selected_backend;
@@ -657,9 +670,11 @@ static void on_settings_dialog_response(GtkDialog *dialog, gint response_id, gpo
     if (response_id == GTK_RESPONSE_OK && state) {
         const char *lang = gtk_combo_box_get_active_id(GTK_COMBO_BOX(state->lang_combo));
         const char *theme = gtk_combo_box_get_active_id(GTK_COMBO_BOX(state->theme_combo));
+        const char *shell = gtk_combo_box_get_active_id(GTK_COMBO_BOX(state->shell_combo));
         const char *backend = state->selected_backend;
         if (lang) g_strlcpy(app->settings.language, lang, sizeof(app->settings.language));
         if (theme) g_strlcpy(app->settings.theme, theme, sizeof(app->settings.theme));
+        if (shell) g_strlcpy(app->settings.shell, shell, sizeof(app->settings.shell));
         if (backend) g_strlcpy(app->settings.chat_backend, backend, sizeof(app->settings.chat_backend));
         app->settings.font_size = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(state->font_spin));
         save_terminal_settings(app);
@@ -732,9 +747,11 @@ static void open_settings_dialog(App *app) {
 
     GtkWidget *lang_label = gtk_label_new(ui_text(app, "language"));
     GtkWidget *theme_label = gtk_label_new(ui_text(app, "theme"));
+    GtkWidget *shell_label = gtk_label_new(ui_text(app, "shell"));
     GtkWidget *font_label = gtk_label_new(ui_text(app, "font_size"));
     gtk_widget_set_halign(lang_label, GTK_ALIGN_START);
     gtk_widget_set_halign(theme_label, GTK_ALIGN_START);
+    gtk_widget_set_halign(shell_label, GTK_ALIGN_START);
     gtk_widget_set_halign(font_label, GTK_ALIGN_START);
 
     state->lang_combo = gtk_combo_box_text_new();
@@ -753,19 +770,31 @@ static void open_settings_dialog(App *app) {
     }
     gtk_combo_box_set_active_id(GTK_COMBO_BOX(state->theme_combo), app->settings.theme);
 
+    state->shell_combo = gtk_combo_box_text_new();
+    const struct { const char *id; const char *name; } shells[] = {
+        {"zsh", "Zsh (macOS Default)"}, {"bash", "Bash"}, {"fish", "Fish"}, {"sh", "Sh"}, {"vosh", "Vosh"}, {"pwsh", "PowerShell"}, {"cmd", "Windows CMD"}
+    };
+    for (guint i = 0; i < G_N_ELEMENTS(shells); i++) {
+        gtk_combo_box_text_append(GTK_COMBO_BOX_TEXT(state->shell_combo), shells[i].id, shells[i].name);
+    }
+    gtk_combo_box_set_active_id(GTK_COMBO_BOX(state->shell_combo), app->settings.shell);
+
     state->font_spin = gtk_spin_button_new_with_range(8, 20, 1);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(state->font_spin), app->settings.font_size);
 
     gtk_widget_set_hexpand(state->lang_combo, TRUE);
     gtk_widget_set_hexpand(state->theme_combo, TRUE);
+    gtk_widget_set_hexpand(state->shell_combo, TRUE);
     gtk_widget_set_hexpand(state->font_spin, TRUE);
 
     gtk_grid_attach(GTK_GRID(general_grid), lang_label, 0, 0, 1, 1);
     gtk_grid_attach(GTK_GRID(general_grid), state->lang_combo, 1, 0, 1, 1);
     gtk_grid_attach(GTK_GRID(general_grid), theme_label, 0, 1, 1, 1);
     gtk_grid_attach(GTK_GRID(general_grid), state->theme_combo, 1, 1, 1, 1);
-    gtk_grid_attach(GTK_GRID(general_grid), font_label, 0, 2, 1, 1);
-    gtk_grid_attach(GTK_GRID(general_grid), state->font_spin, 1, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(general_grid), shell_label, 0, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(general_grid), state->shell_combo, 1, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(general_grid), font_label, 0, 3, 1, 1);
+    gtk_grid_attach(GTK_GRID(general_grid), state->font_spin, 1, 3, 1, 1);
     gtk_box_pack_start(GTK_BOX(general_box), general_grid, FALSE, FALSE, 0);
 
     GtkWidget *general_hint = gtk_label_new(ui_text(app, "settings_hint"));
@@ -1079,14 +1108,14 @@ static void spawn_shell_cb(VteTerminal *terminal, GPid pid, GError *error, gpoin
 static void update_window_title(App *app) {
     GtkWidget *page = gtk_notebook_get_nth_page(GTK_NOTEBOOK(app->notebook), gtk_notebook_get_current_page(GTK_NOTEBOOK(app->notebook)));
     if (!page) {
-        gtk_window_set_title(GTK_WINDOW(app->window), "Blue Terminal");
+        gtk_window_set_title(GTK_WINDOW(app->window), "STWAI 1.1.0");
         return;
     }
 
     GtkWidget *terminal = g_object_get_data(G_OBJECT(page), "terminal");
     Tab *tab = terminal ? g_object_get_data(G_OBJECT(terminal), "tab") : NULL;
     const char *tab_title = tab ? gtk_label_get_text(GTK_LABEL(tab->label)) : "Terminal";
-    char *title = g_strdup_printf("%s — Blue Terminal", tab_title);
+    char *title = g_strdup_printf("%s — STWAI 1.1.0", tab_title);
     gtk_window_set_title(GTK_WINDOW(app->window), title);
     g_free(title);
 }
@@ -1126,22 +1155,24 @@ static void on_close_tab_clicked(GtkButton *button, gpointer user_data) {
 
 static void setup_terminal(Tab *tab) {
     VteTerminal *term = VTE_TERMINAL(tab->terminal);
-    char *exec_path = NULL;
     char **argv = NULL;
-    gboolean free_exec = FALSE;
+    char **envv = g_get_environ();
+    
+    // Пытаемся использовать выбранный шелл из настроек
+    char *shell = g_find_program_in_path(tab->app->settings.shell);
+    if (!shell) shell = g_find_program_in_path("zsh");
+    if (!shell) shell = g_find_program_in_path("sh");
+    if (!shell) shell = g_strdup("/bin/sh");
 
     if (tab->exec_path) {
-        exec_path = g_find_program_in_path(tab->exec_path);
-        if (!exec_path) exec_path = g_strdup(tab->exec_path);
-        free_exec = TRUE;
-        char *a[] = { exec_path, NULL };
+        // Используем -i (interactive) и -l (login) вместе с -c, 
+        // чтобы гарантированно загрузить .zshrc и окружение.
+        char *cmd = g_strdup_printf("exec %s", tab->exec_path);
+        char *a[] = { shell, "-i", "-l", "-c", cmd, NULL };
         argv = g_strdupv(a);
+        g_free(cmd);
     } else {
-        exec_path = g_find_program_in_path("zsh");
-        if (!exec_path) exec_path = g_find_program_in_path("sh");
-        if (!exec_path) exec_path = g_strdup("/bin/sh");
-        free_exec = TRUE;
-        char *a[] = { exec_path, "--login", NULL };
+        char *a[] = { shell, "--login", NULL };
         argv = g_strdupv(a);
     }
 
@@ -1153,7 +1184,7 @@ static void setup_terminal(Tab *tab) {
                              VTE_PTY_DEFAULT,
                              cwd,
                              argv,
-                             NULL,
+                             envv,
                              G_SPAWN_DEFAULT,
                              NULL,
                              NULL,
@@ -1163,8 +1194,9 @@ static void setup_terminal(Tab *tab) {
                              spawn_shell_cb,
                              tab);
 
-    if (free_exec) g_free(exec_path);
+    g_free(shell);
     g_strfreev(argv);
+    g_strfreev(envv);
 }
 
 static void create_new_tab_ext(App *app, const char *exec_path, const char *paste_data, const char *title) {
@@ -1249,12 +1281,12 @@ static void activate(GtkApplication *application, gpointer user_data) {
     load_terminal_settings(app);
 
     gtk_window_set_default_size(GTK_WINDOW(window), 1280, 760);
-    gtk_window_set_title(GTK_WINDOW(window), "Blue Terminal");
+    gtk_window_set_title(GTK_WINDOW(window), "STWAI 1.1.0");
     gtk_window_set_icon_name(GTK_WINDOW(window), "utilities-terminal");
 
     gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(header), TRUE);
-    gtk_header_bar_set_title(GTK_HEADER_BAR(header), "Blue Terminal");
-    gtk_header_bar_set_subtitle(GTK_HEADER_BAR(header), "Tokyo Night • zsh");
+    gtk_header_bar_set_title(GTK_HEADER_BAR(header), "STWAI 1.1.0");
+    gtk_header_bar_set_subtitle(GTK_HEADER_BAR(header), "Smart Terminal • v1.1.0");
     gtk_widget_set_margin_start(header, 0);
     gtk_widget_set_margin_end(header, 0);
 
@@ -1294,7 +1326,7 @@ int main(int argc, char **argv) {
     GtkApplication *app;
     int status;
 
-    app = gtk_application_new("com.example.BlueTerminal", G_APPLICATION_DEFAULT_FLAGS);
+    app = gtk_application_new("com.stwain.terminal", G_APPLICATION_DEFAULT_FLAGS);
     g_signal_connect(app, "activate", G_CALLBACK(activate), NULL);
 
     status = g_application_run(G_APPLICATION(app), argc, argv);
